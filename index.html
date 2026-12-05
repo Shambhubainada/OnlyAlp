@@ -518,6 +518,64 @@ function saveScannedRows(){const date=$('stackDate').value;if(!date){$('stackSca
 async function processPaperPhoto(photo){if(!photo)return;$('stackScanStatus').textContent='Paper ki table aur rows scan ho rahi hain…';$('scanStackPaper').disabled=true;$('chooseStackGallery').disabled=true;try{const T=await loadTesseract();const result=await T.recognize(photo,'eng');const rows=parsePaperRows(result.data||{});if(rows.length)showScanPreview(rows);else $('stackScanStatus').textContent='Rows detect nahi hui. Photo seedhi, clear aur poori table ke saath dobara lein.';}catch(err){$('stackScanStatus').textContent='Scan nahi ho paya: '+(err.message||'Try again');}finally{$('scanStackPaper').disabled=false;$('chooseStackGallery').disabled=false}}
 $('scanStackPaper').addEventListener('click',()=>$('stackPaperPhoto').click());$('chooseStackGallery').addEventListener('click',()=>$('stackGalleryPhoto').click());
 $('stackPaperPhoto').addEventListener('change',e=>{processPaperPhoto(e.target.files&&e.target.files[0]);e.target.value=''});$('stackGalleryPhoto').addEventListener('change',e=>{processPaperPhoto(e.target.files&&e.target.files[0]);e.target.value=''});
+// Preserve the exact screen across a browser refresh (this app is a single-page calculator).
+// sessionStorage survives reloads in the same tab without carrying stale UI state into a new tab.
+const UI_STATE_KEY='fciChemicalUiState_v1';
+function readUiState(){try{return JSON.parse(sessionStorage.getItem(UI_STATE_KEY)||'{}')}catch(e){return {}}}
+function saveUiState(){
+ try{
+  const activeTab=document.querySelector('.tab[data-tab].active');
+  const modal=$('stackModal');
+  const state={
+   mainTab:activeTab?.dataset.tab||document.querySelector('.panel.active')?.id||'alp',
+   stackModalOpen:modal.classList.contains('open'),
+   stackSubTab:$('stackViewPanel').hidden?'add':'details',
+   stackDateFilter:$('stackDateFilter').value||'',
+   showAllStackDates:window.showAllStackDates===true,
+   pageScrollY:window.scrollY||0,
+   modalScrollTop:document.querySelector('#stackModal .stack-modal')?.scrollTop||0
+  };
+  sessionStorage.setItem(UI_STATE_KEY,JSON.stringify(state));
+ }catch(e){}
+}
+function restoreUiState(){
+ const state=readUiState();
+ const mainTab=document.querySelector(`.tab[data-tab="${state.mainTab}"]`);
+ if(mainTab){
+  document.querySelectorAll('.tab[data-tab]').forEach(x=>x.classList.toggle('active',x===mainTab));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===state.mainTab));
+ }
+ if(state.stackDateFilter)$('stackDateFilter').value=state.stackDateFilter;
+ window.showAllStackDates=state.showAllStackDates===true;
+ $('allStackDates').classList.toggle('active',window.showAllStackDates);
+ if(state.stackModalOpen){
+  $('stackModal').classList.add('open');
+  $('stackModal').setAttribute('aria-hidden','false');
+  if(state.stackSubTab==='details')showStackDetails();else showStackEntryTab();
+  const modalBody=document.querySelector('#stackModal .stack-modal');
+  if(modalBody)modalBody.scrollTop=Number(state.modalScrollTop)||0;
+ }else{
+  $('stackModal').classList.remove('open');
+  $('stackModal').setAttribute('aria-hidden','true');
+ }
+ if(state.pageScrollY){requestAnimationFrame(()=>window.scrollTo(0,Number(state.pageScrollY)||0));}
+}
+// Save immediately on navigation and modal changes, not only when the page unloads.
+document.querySelectorAll('.tab[data-tab]').forEach(btn=>btn.addEventListener('click',()=>setTimeout(saveUiState,0)));
+$('openStack').addEventListener('click',()=>setTimeout(saveUiState,0));
+$('closeStack').addEventListener('click',()=>setTimeout(saveUiState,0));
+$('cancelStack').addEventListener('click',()=>setTimeout(saveUiState,0));
+$('addStackTab').addEventListener('click',()=>setTimeout(saveUiState,0));
+$('stackDetailsTab').addEventListener('click',()=>setTimeout(saveUiState,0));
+$('stackModal').addEventListener('click',e=>{if(e.target===$('stackModal'))setTimeout(saveUiState,0)});
+$('stackDateFilter').addEventListener('change',saveUiState);
+$('allStackDates').addEventListener('click',()=>setTimeout(saveUiState,0));
+window.addEventListener('scroll',()=>{if(window.__uiSaveFrame)return;window.__uiSaveFrame=requestAnimationFrame(()=>{window.__uiSaveFrame=0;saveUiState()})},{passive:true});
+const stackModalBody=document.querySelector('#stackModal .stack-modal');
+if(stackModalBody)stackModalBody.addEventListener('scroll',()=>{if(window.__modalSaveFrame)return;window.__modalSaveFrame=requestAnimationFrame(()=>{window.__modalSaveFrame=0;saveUiState()})},{passive:true});
+window.addEventListener('pagehide',saveUiState);
+window.addEventListener('beforeunload',saveUiState);
+restoreUiState();
 updateStackALP();
 renderStacks();
 </script>
